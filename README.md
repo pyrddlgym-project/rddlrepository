@@ -24,7 +24,7 @@
 
 <!-- SUMMARY:START -->
 
-**141 problems in 11 contexts:** ✨ [standalone](#standalone) (12) &middot; 🚀 [physics](#physics) (15) &middot; 🧬 [biology](#biology) (6) &middot; 📦 [or](#or) (14) &middot; 🎮 [arcade](#arcade) (15) &middot; 🤸 [gym](#gym) (6) &middot; 📜 [rddlsim](#rddlsim) (6) &middot; 🏆 [ippc2011](#ippc2011) (16) &middot; 🏆 [ippc2014](#ippc2014) (16) &middot; 🏆 [ippc2018](#ippc2018) (27) &middot; 🏆 [ippc2023](#ippc2023) (8)
+**142 problems in 11 contexts:** ✨ [standalone](#standalone) (12) &middot; 🚀 [physics](#physics) (15) &middot; 🧬 [biology](#biology) (6) &middot; 📦 [or](#or) (15) &middot; 🎮 [arcade](#arcade) (15) &middot; 🤸 [gym](#gym) (6) &middot; 📜 [rddlsim](#rddlsim) (6) &middot; 🏆 [ippc2011](#ippc2011) (16) &middot; 🏆 [ippc2014](#ippc2014) (16) &middot; 🏆 [ippc2018](#ippc2018) (27) &middot; 🏆 [ippc2023](#ippc2023) (8)
 
 <!-- SUMMARY:END -->
 
@@ -184,7 +184,7 @@ Every problem in the repository, grouped by context, with the identifier to pass
 
 <!-- DOMAINS:START -->
 
-**141 problems in 11 contexts:** ✨ [standalone](#standalone) (12) &middot; 🚀 [physics](#physics) (15) &middot; 🧬 [biology](#biology) (6) &middot; 📦 [or](#or) (14) &middot; 🎮 [arcade](#arcade) (15) &middot; 🤸 [gym](#gym) (6) &middot; 📜 [rddlsim](#rddlsim) (6) &middot; 🏆 [ippc2011](#ippc2011) (16) &middot; 🏆 [ippc2014](#ippc2014) (16) &middot; 🏆 [ippc2018](#ippc2018) (27) &middot; 🏆 [ippc2023](#ippc2023) (8)
+**142 problems in 11 contexts:** ✨ [standalone](#standalone) (12) &middot; 🚀 [physics](#physics) (15) &middot; 🧬 [biology](#biology) (6) &middot; 📦 [or](#or) (15) &middot; 🎮 [arcade](#arcade) (15) &middot; 🤸 [gym](#gym) (6) &middot; 📜 [rddlsim](#rddlsim) (6) &middot; 🏆 [ippc2011](#ippc2011) (16) &middot; 🏆 [ippc2014](#ippc2014) (16) &middot; 🏆 [ippc2018](#ippc2018) (27) &middot; 🏆 [ippc2023](#ippc2023) (8)
 
 <a id="standalone"></a>
 
@@ -269,6 +269,7 @@ Operations research.
 | <img src="docs/thumbnails/NetworkRevenueManagement_or.png" width="64" alt=""> | <code>NetworkRevenueManagement_<wbr>or</code> | 0&ndash;4 | Price products from shared stock while learning demand |
 | <img src="docs/thumbnails/NewsvendorLearning_or.png" width="64" alt=""> | <code>NewsvendorLearning_<wbr>or</code> | 0&ndash;4 | Stock perishable products while learning their demand |
 | <img src="docs/thumbnails/Option_or.png" width="64" alt=""> | <code>Option_<wbr>or</code> | 0, 1 | Exercise an American option |
+| <img src="docs/thumbnails/PowerDispatch_or.png" width="64" alt=""> | <code>PowerDispatch_<wbr>or</code> | 0&ndash;4 | Dispatch generators on a congested power grid |
 | <img src="docs/thumbnails/RetailerInventory_or.png" width="64" alt=""> | <code>RetailerInventory_<wbr>or</code> | 0&ndash;4 | Stock a warehouse and its stores against random demand |
 | <img src="docs/thumbnails/StructuralMaintenance_or.png" width="64" alt=""> | <code>StructuralMaintenance_<wbr>or</code> | 0&ndash;4 | Inspect and repair a cracking structure |
 | <img src="docs/thumbnails/SupplyChain_or.png" width="64" alt=""> | <code>SupplyChain_<wbr>or</code> | 0 | Ship stock from a factory to warehouses |

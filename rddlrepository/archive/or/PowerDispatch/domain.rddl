@@ -1,0 +1,175 @@
+////////////////////////////////////////////////////////////////////
+// Multi-period economic dispatch of a transmission grid under the DC
+// power flow model, on the networks of the IEEE PES Power Grid Library
+// (PGLib-OPF), with the linear optimal power flow of PyPSA as the
+// reference.
+//
+// Generators at the buses of a network serve the loads at its buses
+// over a day, one step per hour. Every hour the operator sets the
+// output of each generator, within its limits and its ramp rate from
+// the previous hour. Power flows through the lines by the laws of the
+// network, not along chosen paths, so a cheap generator may not be
+// usable when a line between it and the loads is at its limit: the
+// operator must then dispatch more expensive generators elsewhere.
+//
+// The network follows the DC power flow model, the linearization of
+// the AC power flow used to clear the day-ahead and real-time markets
+// of the US system operators (lossless lines, voltages at 1 p.u.,
+// small angle differences, no reactive power). The flow on each line
+// is then a linear function of the net injections at the buses, given
+// by the power transfer distribution factors, PTDF(line, bus), which
+// the instance generator computes from the line reactances and the
+// transformer taps exactly as MATPOWER's makePTDF does, with the
+// reference bus of the case as the slack. FLOW-OFFSET(line) is the
+// flow due to phase-shifting transformers. A flow is positive from
+// the FROM bus to the TO bus of its line; FROM and TO are not needed
+// otherwise, and only serve to draw the network. The slack bus absorbs
+// any mismatch between generation and load (its column of PTDF is
+// zero), and the mismatch is penalized at VOLL per MWh, as unserved
+// energy if generation falls short and as spilled energy if it exceeds
+// the load. A line flow above its rating is penalized at
+// OVERLOAD-PENALTY per MWh. With penalties above the marginal value of
+// energy and of line capacity, as in the instances, the optimum has no
+// mismatch and no overload whenever the hard-constrained problem is
+// feasible, and is then the optimum of the multi-period DC optimal
+// power flow.
+//
+// The load at a bus is its peak load from the PGLib case, times the
+// hourly load profile in percent of the daily peak of the IEEE
+// Reliability Test System (winter weekday, Table 4 of RTS-96), times
+// a multiplicative forecast error that is an AR(1) process per bus,
+// plus the constant load of the shunt conductance at the bus (as in
+// MATPOWER's DC model). The current hour is a state, so the profile
+// repeats for horizons longer than a day.
+//
+// Each action is the target output of a generator as a fraction of its
+// range, so the target is PMIN + dispatch * (PMAX - PMIN). The output
+// moves toward the target as far as the ramp rates from the output of
+// the previous hour allow. The cost of a generator is the quadratic
+// cost of PGLib, COST-QUAD * p^2 + COST-LIN * p + COST-FIXED, in $/h,
+// and all generators are committed (no unit commitment).
+//
+// The differences from the reference, PyPSA's multi-period linear
+// optimal power flow, are:
+//   - the balance and the line ratings are penalties, not constraints,
+//     so that every action is feasible under stochastic loads;
+//   - the loads are stochastic (LOAD-NOISE = 0 recovers the reference);
+//   - the angle difference limits of PGLib (30 degrees) are not
+//     modelled; the market DC models do not use them either;
+//   - PGLib has no ramp rates: the instance generator sets them to a
+//     fraction of the capacity per hour, the same for all generators.
+//
+// References:
+//
+//		S. Babaeinejadsarookolaee et al. The Power Grid Library for
+//		benchmarking AC optimal power flow algorithms. arXiv:1908.02788,
+//		2019. https://github.com/power-grid-lib/pglib-opf
+//
+//		T. Brown, J. Hoersch and D. Schlachtberger. PyPSA: Python for
+//		Power System Analysis. Journal of Open Research Software 6(1),
+//		2018.
+//
+//		R. D. Zimmerman, C. E. Murillo-Sanchez and R. J. Thomas.
+//		MATPOWER: steady-state operations, planning and analysis tools
+//		for power systems research and education. IEEE Transactions on
+//		Power Systems 26(1), 12-19, 2011.
+//
+//		C. Grigg et al. The IEEE Reliability Test System-1996. IEEE
+//		Transactions on Power Systems 14(3), 1010-1020, 1999.
+//
+// Author(s):
+//		Mike Gimelfarb (mgimelfarb@yahoo.ca)
+//
+////////////////////////////////////////////////////////////////////
+domain power_dispatch {
+
+	requirements = {
+		concurrent,           // all generators are dispatched at once
+		reward-deterministic, // the reward is a function of the state and action
+		intermediate-nodes    // loads, outputs and flows are intermediate
+	};
+
+	types {
+		bus : object;
+		gen : object;
+		line : object;
+		hour : object;
+	};
+
+	pvariables {
+
+		// network
+		FROM(line, bus)    : { non-fluent, bool, default = false }; // the from-bus of a line
+		TO(line, bus)      : { non-fluent, bool, default = false }; // the to-bus of a line
+		GEN-BUS(gen, bus)  : { non-fluent, bool, default = false }; // the bus of a generator
+		PTDF(line, bus)    : { non-fluent, real, default = 0.0 };   // MW on the line per MW injected at the bus
+		FLOW-OFFSET(line)  : { non-fluent, real, default = 0.0 };   // MW on the line from phase shifters
+		RATING(line)       : { non-fluent, real, default = 1000000000.0 };   // thermal rating, MW
+
+		// generators
+		PMIN(gen)          : { non-fluent, real, default = 0.0 };   // MW
+		PMAX(gen)          : { non-fluent, real, default = 0.0 };   // MW
+		RAMP-UP(gen)       : { non-fluent, real, default = 1000000000.0 };   // MW per hour
+		RAMP-DOWN(gen)     : { non-fluent, real, default = 1000000000.0 };   // MW per hour
+		COST-QUAD(gen)     : { non-fluent, real, default = 0.0 };   // $/MW^2h
+		COST-LIN(gen)      : { non-fluent, real, default = 0.0 };   // $/MWh
+		COST-FIXED(gen)    : { non-fluent, real, default = 0.0 };   // $/h
+
+		// loads
+		PEAK-LOAD(bus)     : { non-fluent, real, default = 0.0 };   // MW
+		SHUNT-LOAD(bus)    : { non-fluent, real, default = 0.0 };   // MW
+		LOAD-FACTOR(hour)  : { non-fluent, real, default = 1.0 };   // fraction of the daily peak
+		NEXT(hour, hour)   : { non-fluent, bool, default = false }; // the hour after an hour
+		LOAD-PERSISTENCE   : { non-fluent, real, default = 0.9 };   // AR(1) coefficient of the load error
+		LOAD-NOISE         : { non-fluent, real, default = 0.0 };   // std. dev. of the load error innovation
+
+		// penalties
+		VOLL               : { non-fluent, real, default = 10000.0 }; // $/MWh of mismatch
+		OVERLOAD-PENALTY   : { non-fluent, real, default = 10000.0 }; // $/MWh above a rating
+
+		// state
+		output(gen)        : { state-fluent, real, default = 0.0 };   // MW in the previous hour
+		now(hour)          : { state-fluent, bool, default = false }; // the current hour
+		error(bus)         : { state-fluent, real, default = 0.0 };   // relative load forecast error
+
+		// intermediate
+		load(bus)          : { interm-fluent, real };  // MW
+		power(gen)         : { interm-fluent, real };  // MW this hour
+		injection(bus)     : { interm-fluent, real };  // MW
+		flow(line)         : { interm-fluent, real };  // MW, positive from the from-bus
+		mismatch           : { interm-fluent, real };  // MW generated minus MW consumed
+
+		// action
+		dispatch(gen)      : { action-fluent, real, default = 0.0 };  // target as a fraction of [PMIN, PMAX]
+	};
+
+	cpfs {
+
+		load(?b) = PEAK-LOAD(?b) * (sum_{?h : hour} [now(?h) * LOAD-FACTOR(?h)]) * max[0.0, 1.0 + error(?b)]
+				   + SHUNT-LOAD(?b);
+
+		power(?g) = max[min[PMIN(?g) + dispatch(?g) * (PMAX(?g) - PMIN(?g)), output(?g) + RAMP-UP(?g)],
+						output(?g) - RAMP-DOWN(?g)];
+
+		injection(?b) = (sum_{?g : gen} [GEN-BUS(?g, ?b) * power(?g)]) - load(?b);
+
+		flow(?l) = (sum_{?b : bus} [PTDF(?l, ?b) * injection(?b)]) + FLOW-OFFSET(?l);
+
+		mismatch = sum_{?b : bus} [injection(?b)];
+
+		output'(?g) = power(?g);
+
+		now'(?h) = exists_{?p : hour} [now(?p) ^ NEXT(?p, ?h)];
+
+		error'(?b) = LOAD-PERSISTENCE * error(?b) + Normal(0.0, LOAD-NOISE * LOAD-NOISE);
+	};
+
+	reward = -(sum_{?g : gen} [COST-QUAD(?g) * power(?g) * power(?g) + COST-LIN(?g) * power(?g) + COST-FIXED(?g)])
+			 - VOLL * abs[mismatch]
+			 - OVERLOAD-PENALTY * (sum_{?l : line} [max[0.0, abs[flow(?l)] - RATING(?l)]]);
+
+	action-preconditions {
+		forall_{?g : gen} [dispatch(?g) >= 0.0];
+		forall_{?g : gen} [dispatch(?g) <= 1.0];
+	};
+}

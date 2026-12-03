@@ -106,6 +106,7 @@ SHORT = {
     'NetworkRevenueManagement': 'Price products from shared stock while learning demand',
     'NewsvendorLearning': 'Stock perishable products while learning their demand',
     'Option': 'Exercise an American option',
+    'PowerDispatch': 'Dispatch generators on a congested power grid',
     'RetailerInventory': 'Stock a warehouse and its stores against random demand',
     'StructuralMaintenance': 'Inspect and repair a cracking structure',
     'SupplyChain': 'Ship stock from a factory to warehouses',
