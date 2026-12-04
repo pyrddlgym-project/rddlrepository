@@ -1,0 +1,55 @@
+non-fluents lander3d_nf0 {
+	domain = lander3d;
+
+	objects {
+		xline : {x0, x1};
+		yline : {y0, y1};
+		pad : {pad1};
+		probe : {front_left_leg, front_right_leg, back_left_leg, back_right_leg, hull_lower_front_left, hull_lower_front_right, hull_lower_back_left, hull_lower_back_right, hull_upper_front_left, hull_upper_front_right, hull_upper_back_left, hull_upper_back_right};
+		engine : {main, side_x, side_y};
+	};
+
+	non-fluents {
+		// a flat plain with the pad in the middle
+		GX(x0) = -8.0; GX(x1) = 8.0;
+		GY(y0) = -8.0; GY(y1) = 8.0;
+		NEXT-X(x0, x1);
+		NEXT-Y(y0, y1);
+		PAD-X(pad1) = 0.0; PAD-Y(pad1) = 0.0; PAD-Z(pad1) = 0.0; PAD-RADIUS(pad1) = 2.0;
+
+		// the body: four legs below the corners and a box for the hull
+		OFFSET(front_left_leg, @x) = 0.5; OFFSET(front_left_leg, @y) = 0.5; OFFSET(front_left_leg, @z) = -0.5; IS-LEG(front_left_leg);
+		OFFSET(front_right_leg, @x) = 0.5; OFFSET(front_right_leg, @y) = -0.5; OFFSET(front_right_leg, @z) = -0.5; IS-LEG(front_right_leg);
+		OFFSET(back_left_leg, @x) = -0.5; OFFSET(back_left_leg, @y) = 0.5; OFFSET(back_left_leg, @z) = -0.5; IS-LEG(back_left_leg);
+		OFFSET(back_right_leg, @x) = -0.5; OFFSET(back_right_leg, @y) = -0.5; OFFSET(back_right_leg, @z) = -0.5; IS-LEG(back_right_leg);
+		OFFSET(hull_lower_front_left, @x) = 0.35; OFFSET(hull_lower_front_left, @y) = 0.35; OFFSET(hull_lower_front_left, @z) = -0.3;
+		OFFSET(hull_lower_front_right, @x) = 0.35; OFFSET(hull_lower_front_right, @y) = -0.35; OFFSET(hull_lower_front_right, @z) = -0.3;
+		OFFSET(hull_lower_back_left, @x) = -0.35; OFFSET(hull_lower_back_left, @y) = 0.35; OFFSET(hull_lower_back_left, @z) = -0.3;
+		OFFSET(hull_lower_back_right, @x) = -0.35; OFFSET(hull_lower_back_right, @y) = -0.35; OFFSET(hull_lower_back_right, @z) = -0.3;
+		OFFSET(hull_upper_front_left, @x) = 0.35; OFFSET(hull_upper_front_left, @y) = 0.35; OFFSET(hull_upper_front_left, @z) = 0.3;
+		OFFSET(hull_upper_front_right, @x) = 0.35; OFFSET(hull_upper_front_right, @y) = -0.35; OFFSET(hull_upper_front_right, @z) = 0.3;
+		OFFSET(hull_upper_back_left, @x) = -0.35; OFFSET(hull_upper_back_left, @y) = 0.35; OFFSET(hull_upper_back_left, @z) = 0.3;
+		OFFSET(hull_upper_back_right, @x) = -0.35; OFFSET(hull_upper_back_right, @y) = -0.35; OFFSET(hull_upper_back_right, @z) = 0.3;
+
+		// a main engine through the center of mass along the axis z of the body, and two
+		// reversible side engines above the center of mass that push and turn it
+		DIR(main, @z) = 1.0; THRUST(main) = 4.0; ENGINE-COST(main) = 0.3;
+		DIR(side_x, @x) = 1.0; ARM(side_x, @z) = 0.5; THRUST(side_x) = 0.8; REVERSIBLE(side_x); ENGINE-COST(side_x) = 0.03;
+		DIR(side_y, @y) = 1.0; ARM(side_y, @z) = 0.5; THRUST(side_y) = 0.8; REVERSIBLE(side_y); ENGINE-COST(side_y) = 0.03;
+	};
+}
+
+instance lander3d_inst0 {
+	domain = lander3d;
+	non-fluents = lander3d_nf0;
+
+	init-state {
+		pos(@x) = 3.0;
+		pos(@y) = -2.0;
+		pos(@z) = 5.0;
+	};
+
+	max-nondef-actions = pos-inf;
+	horizon = 500;
+	discount = 1.0;
+}

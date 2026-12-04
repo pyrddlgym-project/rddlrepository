@@ -1,0 +1,382 @@
+////////////////////////////////////////////////////////////////////
+// A rigid lander flies in three dimensions under gravity, using engines
+// fixed on its body, and must come to rest on a landing pad. This is the
+// three dimensional version of the lander domain.
+//
+// The terrain is a height field on a grid of lines across X and Y, each
+// chain joined by NEXT with its coordinate increasing, and the height
+// between the lines is interpolated bilinearly. Pads are discs given by
+// their center and radius, and the terrain under a pad should be flat.
+// The body is a set of probes: leg tips carry the lander on spring and
+// damper contacts along the normal of the terrain, with Coulomb friction
+// in the tangent plane, so that it can rock, slide and tip over. Hull
+// probes are used only to detect the hull touching the ground. Each
+// engine pushes along a direction fixed on the body and acts at a point
+// fixed on the body, so it also turns the body unless it points through
+// the center of mass. A reversible engine can also push the other way.
+//
+// The orientation is a unit quaternion that turns the frame of the body
+// into the world, and the angular velocity is in the frame of the body,
+// where the inertia is diagonal. Each step turns the body exactly about
+// each of its axes in order, so the quaternion stays of unit length and
+// a freely spinning body keeps its momentum and energy. Cross products
+// use the Levi-Civita symbol over the axes.
+//
+// The lander crashes if its hull touches the ground, if a leg arrives
+// faster than the break speed, or if a probe leaves the terrain. It
+// settles once it is resting on at least three of its legs, which is
+// all that a rigid body with more legs can do on uneven ground.
+//
+// The reward is the change in a potential of the distance to the nearest
+// pad, the speed and the tilt, which needs no memory since both the state
+// and next state are available, plus a bonus for settling on a pad, a
+// cost for crashing and a cost for using the engines. There must be at
+// least one pad.
+//
+// Stiffer springs, heavier damping and more grip need a smaller time
+// step: keep DT * sqrt(2 * STIFFNESS / MASS), 2 * DT * DAMPING / MASS and
+// DT * GRIP * LEGS * (1 / MASS + H^2 / INERTIA) well below 2, with LEGS the
+// number of legs and H the height of their tips below the center of mass.
+// Past the last, the legs chatter sideways and never come to rest.
+//
+// Author(s):
+//		Mike Gimelfarb (mgimelfarb@yahoo.ca)
+//
+////////////////////////////////////////////////////////////////////
+domain lander3d {
+
+	requirements = {
+		reward-deterministic
+	};
+
+	types {
+		axis : {@x, @y, @z};	// the axes of a frame, with z up in the world
+		xline : object;			// a line of the terrain grid at some X
+		yline : object;			// a line of the terrain grid at some Y
+		pad : object;			// a landing pad
+		probe : object;			// a point fixed on the body: a leg tip or a corner of the hull
+		engine : object;		// an engine fixed on the body
+	};
+
+	pvariables {
+
+		// terrain, with Z the height where the lines cross
+		GX(xline) 					: { non-fluent, real, default = 0.0 };
+		GY(yline) 					: { non-fluent, real, default = 0.0 };
+		NEXT-X(xline, xline) 		: { non-fluent, bool, default = false };
+		NEXT-Y(yline, yline) 		: { non-fluent, bool, default = false };
+		Z(xline, yline) 			: { non-fluent, real, default = 0.0 };
+
+		// pads, with the center on the ground
+		PAD-X(pad) 					: { non-fluent, real, default = 0.0 };
+		PAD-Y(pad) 					: { non-fluent, real, default = 0.0 };
+		PAD-Z(pad) 					: { non-fluent, real, default = 0.0 };
+		PAD-RADIUS(pad) 			: { non-fluent, real, default = 2.0 };
+
+		// body, with probes relative to the center of mass in the frame of the body
+		OFFSET(probe, axis) 		: { non-fluent, real, default = 0.0 };
+		IS-LEG(probe) 				: { non-fluent, bool, default = false };
+		MASS 						: { non-fluent, real, default = 1.0 };
+		INERTIA(axis) 				: { non-fluent, real, default = 0.4 };	// about the axes of the body
+
+		// engines in the frame of the body: the direction is a unit vector along which it pushes,
+		// and the arm is where it acts relative to the center of mass
+		DIR(engine, axis) 			: { non-fluent, real, default = 0.0 };
+		ARM(engine, axis) 			: { non-fluent, real, default = 0.0 };
+		THRUST(engine) 				: { non-fluent, real, default = 1.0 };
+		REVERSIBLE(engine) 			: { non-fluent, bool, default = false };
+		ENGINE-COST(engine) 		: { non-fluent, real, default = 0.1 };
+
+		// flight
+		DT 							: { non-fluent, real, default = 0.05 };
+		GRAVITY 					: { non-fluent, real, default = 1.62 };
+		WIND-VAR 					: { non-fluent, real, default = 0.0 };	// variance of each horizontal force of the wind
+
+		// contact
+		STIFFNESS 					: { non-fluent, real, default = 40.0 };
+		DAMPING 					: { non-fluent, real, default = 4.0 };
+		FRICTION 					: { non-fluent, real, default = 0.8 };	// the most friction as a fraction of the normal force
+		GRIP 						: { non-fluent, real, default = 4.0 };	// friction force per unit of sliding speed
+		BREAK-SPEED 				: { non-fluent, real, default = 2.0 };	// a leg breaks if it arrives faster than this
+
+		// the end of an episode
+		SETTLE-SPEED 				: { non-fluent, real, default = 0.1 };
+		SETTLE-ACCEL 				: { non-fluent, real, default = 0.5 };
+
+		// reward
+		LAND-REWARD 				: { non-fluent, real, default = 100.0 };
+		CRASH-COST 					: { non-fluent, real, default = 100.0 };
+		DIST-WEIGHT 				: { non-fluent, real, default = 10.0 };
+		SPEED-WEIGHT 				: { non-fluent, real, default = 10.0 };
+		ANGLE-WEIGHT 				: { non-fluent, real, default = 10.0 };
+
+		// the Levi-Civita symbol, so that the cross product of u and v along a is
+		// sum_{b, c} eps(a, b, c) * u(b) * v(c)
+		eps(axis, axis, axis) 		: { interm-fluent, int };
+
+		// engines, limited to what they can do
+		power(engine) 				: { interm-fluent, real };
+
+		// a vector v in the body is turned into the world as
+		// qs * v + 2 * (qv . v) * qv + 2 * qw * (qv x v), and back by flipping the last sign
+		qs 							: { interm-fluent, real };
+
+		// probes in the world
+		arm(probe, axis) 			: { interm-fluent, real };		// from the center of mass
+		tip(probe, axis) 			: { interm-fluent, real };
+		omega-world(axis) 			: { interm-fluent, real };
+		tip-vel(probe, axis) 		: { interm-fluent, real };
+
+		// the cell of the grid that each probe is over, and the weights of the lines around it
+		// for the bilinear interpolation and its slopes
+		over-x(probe, xline, xline) : { interm-fluent, bool };
+		over-y(probe, yline, yline) : { interm-fluent, bool };
+		covered(probe) 				: { interm-fluent, bool };
+		frac-x(probe) 				: { interm-fluent, real };
+		frac-y(probe) 				: { interm-fluent, real };
+		inv-width-x(probe) 			: { interm-fluent, real };
+		inv-width-y(probe) 			: { interm-fluent, real };
+		weight-x(probe, xline) 		: { interm-fluent, real };
+		weight-y(probe, yline) 		: { interm-fluent, real };
+		dweight-x(probe, xline) 	: { interm-fluent, real };
+		dweight-y(probe, yline) 	: { interm-fluent, real };
+		ground(probe) 				: { interm-fluent, real };
+		slope-x(probe) 				: { interm-fluent, real };
+		slope-y(probe) 				: { interm-fluent, real };
+
+		// contact along the unit normal of the terrain under each probe
+		nrm(probe, axis) 			: { interm-fluent, real };
+		depth(probe) 				: { interm-fluent, real };
+		vn(probe) 					: { interm-fluent, real };
+		vt(probe, axis) 			: { interm-fluent, real };
+		slip(probe) 				: { interm-fluent, real };
+
+		// contact forces, which are zero unless a leg tip is in the ground
+		normal(probe) 				: { interm-fluent, real };
+		grip(probe) 				: { interm-fluent, real };		// friction force per unit of sliding speed
+		load(probe, axis) 			: { interm-fluent, real };
+
+		// total load, with the force in the world and the torque in the body
+		thrust-body(axis) 			: { interm-fluent, real };
+		torque-engines(axis) 		: { interm-fluent, real };
+		wind(axis) 					: { interm-fluent, real };
+		force(axis) 				: { interm-fluent, real };
+		torque-world(axis) 			: { interm-fluent, real };
+		torque(axis) 				: { interm-fluent, real };
+
+		// the angular momentum in the body after the torque, and the free rotation over the step
+		// as a turn about each axis of the body in order, each by half of its angle; the
+		// momentum and the quaternion after the turns about x and y
+		momentum(axis) 				: { interm-fluent, real };
+		cos-x 						: { interm-fluent, real };
+		sin-x 						: { interm-fluent, real };
+		momentum-x(axis) 			: { interm-fluent, real };
+		qw-x 						: { interm-fluent, real };
+		qv-x(axis) 					: { interm-fluent, real };
+		cos-y 						: { interm-fluent, real };
+		sin-y 						: { interm-fluent, real };
+		momentum-y(axis) 			: { interm-fluent, real };
+		qw-y 						: { interm-fluent, real };
+		qv-y(axis) 					: { interm-fluent, real };
+		cos-z 						: { interm-fluent, real };
+		sin-z 						: { interm-fluent, real };
+
+		// state of the body
+		pos(axis) 					: { state-fluent, real, default = 0.0 };
+		vel(axis) 					: { state-fluent, real, default = 0.0 };
+		qw 							: { state-fluent, real, default = 1.0 };
+		qv(axis) 					: { state-fluent, real, default = 0.0 };
+		omega(axis) 				: { state-fluent, real, default = 0.0 };	// in the frame of the body
+
+		// how the episode went, and the engines in the last step
+		crashed 					: { state-fluent, bool, default = false };
+		settled 					: { state-fluent, bool, default = false };
+		on-pad 						: { state-fluent, bool, default = false };	// all legs are over one pad
+		engine-level(engine) 		: { state-fluent, real, default = 0.0 };
+
+		// each engine as a fraction of its thrust
+		fire(engine) 				: { action-fluent, real, default = 0.0 };
+	};
+
+	cpfs {
+
+		eps(?a, ?b, ?c) = if (((?a == @x) ^ (?b == @y) ^ (?c == @z))
+							  | ((?a == @y) ^ (?b == @z) ^ (?c == @x))
+							  | ((?a == @z) ^ (?b == @x) ^ (?c == @y))) then 1
+						  else if (((?a == @z) ^ (?b == @y) ^ (?c == @x))
+								   | ((?a == @x) ^ (?b == @z) ^ (?c == @y))
+								   | ((?a == @y) ^ (?b == @x) ^ (?c == @z))) then -1
+						  else 0;
+
+		power(?e) = if (REVERSIBLE(?e))
+						then max[min[fire(?e), 1.0], -1.0]
+						else max[min[fire(?e), 1.0], 0.0];
+
+		qs = pow[qw, 2] - (sum_{?a : axis} [pow[qv(?a), 2]]);
+
+		arm(?r, ?a) = qs * OFFSET(?r, ?a)
+					  + 2 * (sum_{?b : axis} [qv(?b) * OFFSET(?r, ?b)]) * qv(?a)
+					  + 2 * qw * (sum_{?b : axis, ?c : axis} [eps(?a, ?b, ?c) * qv(?b) * OFFSET(?r, ?c)]);
+		tip(?r, ?a) = pos(?a) + arm(?r, ?a);
+		omega-world(?a) = qs * omega(?a)
+						  + 2 * (sum_{?b : axis} [qv(?b) * omega(?b)]) * qv(?a)
+						  + 2 * qw * (sum_{?b : axis, ?c : axis} [eps(?a, ?b, ?c) * qv(?b) * omega(?c)]);
+		tip-vel(?r, ?a) = vel(?a) + (sum_{?b : axis, ?c : axis} [eps(?a, ?b, ?c) * omega-world(?b) * arm(?r, ?c)]);
+
+		// the guards keep the width of the pairs that are not cells away from zero, since both
+		// sides of the if are evaluated
+		over-x(?r, ?i, ?j) = NEXT-X(?i, ?j) ^ (tip(?r, @x) >= GX(?i)) ^ (tip(?r, @x) < GX(?j));
+		over-y(?r, ?i, ?j) = NEXT-Y(?i, ?j) ^ (tip(?r, @y) >= GY(?i)) ^ (tip(?r, @y) < GY(?j));
+		covered(?r) = (exists_{?i : xline, ?j : xline} [over-x(?r, ?i, ?j)])
+					  ^ (exists_{?i : yline, ?j : yline} [over-y(?r, ?i, ?j)]);
+		inv-width-x(?r) = sum_{?i : xline, ?j : xline} [
+			if (over-x(?r, ?i, ?j))
+				then 1 / (if (NEXT-X(?i, ?j)) then GX(?j) - GX(?i) else 1.0)
+				else 0.0];
+		inv-width-y(?r) = sum_{?i : yline, ?j : yline} [
+			if (over-y(?r, ?i, ?j))
+				then 1 / (if (NEXT-Y(?i, ?j)) then GY(?j) - GY(?i) else 1.0)
+				else 0.0];
+		frac-x(?r) = (sum_{?i : xline, ?j : xline} [
+			if (over-x(?r, ?i, ?j)) then tip(?r, @x) - GX(?i) else 0.0]) * inv-width-x(?r);
+		frac-y(?r) = (sum_{?i : yline, ?j : yline} [
+			if (over-y(?r, ?i, ?j)) then tip(?r, @y) - GY(?i) else 0.0]) * inv-width-y(?r);
+
+		// a line weighs 1 - frac if the probe is above it and frac if the probe is below it
+		weight-x(?r, ?i) = (sum_{?j : xline} [if (over-x(?r, ?i, ?j)) then 1 - frac-x(?r) else 0.0])
+						   + (sum_{?j : xline} [if (over-x(?r, ?j, ?i)) then frac-x(?r) else 0.0]);
+		weight-y(?r, ?i) = (sum_{?j : yline} [if (over-y(?r, ?i, ?j)) then 1 - frac-y(?r) else 0.0])
+						   + (sum_{?j : yline} [if (over-y(?r, ?j, ?i)) then frac-y(?r) else 0.0]);
+		dweight-x(?r, ?i) = ((sum_{?j : xline} [if (over-x(?r, ?j, ?i)) then 1.0 else 0.0])
+							 - (sum_{?j : xline} [if (over-x(?r, ?i, ?j)) then 1.0 else 0.0])) * inv-width-x(?r);
+		dweight-y(?r, ?i) = ((sum_{?j : yline} [if (over-y(?r, ?j, ?i)) then 1.0 else 0.0])
+							 - (sum_{?j : yline} [if (over-y(?r, ?i, ?j)) then 1.0 else 0.0])) * inv-width-y(?r);
+		ground(?r) = sum_{?i : xline, ?j : yline} [weight-x(?r, ?i) * weight-y(?r, ?j) * Z(?i, ?j)];
+		slope-x(?r) = sum_{?i : xline, ?j : yline} [dweight-x(?r, ?i) * weight-y(?r, ?j) * Z(?i, ?j)];
+		slope-y(?r) = sum_{?i : xline, ?j : yline} [weight-x(?r, ?i) * dweight-y(?r, ?j) * Z(?i, ?j)];
+
+		nrm(?r, ?a) = (if (?a == @x) then -slope-x(?r) else if (?a == @y) then -slope-y(?r) else 1.0)
+					  / sqrt[1 + pow[slope-x(?r), 2] + pow[slope-y(?r), 2]];
+		depth(?r) = if (covered(?r)) then max[(ground(?r) - tip(?r, @z)) * nrm(?r, @z), 0.0] else 0.0;
+		vn(?r) = sum_{?a : axis} [tip-vel(?r, ?a) * nrm(?r, ?a)];
+		vt(?r, ?a) = tip-vel(?r, ?a) - vn(?r) * nrm(?r, ?a);
+		slip(?r) = sqrt[(sum_{?a : axis} [pow[vt(?r, ?a), 2]]) + 0.000001];
+
+		// a spring and damper along the normal that can only push, and friction against the
+		// sliding that grows with its speed up to the most that the normal force allows
+		normal(?r) = if (IS-LEG(?r) ^ (depth(?r) > 0))
+						then max[STIFFNESS * depth(?r) - DAMPING * vn(?r), 0.0]
+						else 0.0;
+		grip(?r) = min[GRIP, FRICTION * normal(?r) / slip(?r)];
+		load(?r, ?a) = normal(?r) * nrm(?r, ?a) - grip(?r) * vt(?r, ?a);
+
+		thrust-body(?a) = sum_{?e : engine} [power(?e) * THRUST(?e) * DIR(?e, ?a)];
+		torque-engines(?a) = sum_{?e : engine, ?b : axis, ?c : axis} [
+			eps(?a, ?b, ?c) * ARM(?e, ?b) * power(?e) * THRUST(?e) * DIR(?e, ?c)];
+
+		wind(?a) = if (?a == @z) then 0.0 else Normal(0.0, WIND-VAR);
+		force(?a) = qs * thrust-body(?a)
+					+ 2 * (sum_{?b : axis} [qv(?b) * thrust-body(?b)]) * qv(?a)
+					+ 2 * qw * (sum_{?b : axis, ?c : axis} [eps(?a, ?b, ?c) * qv(?b) * thrust-body(?c)])
+					+ wind(?a)
+					+ (sum_{?r : probe} [load(?r, ?a)])
+					- (if (?a == @z) then MASS * GRAVITY else 0.0);
+		torque-world(?a) = sum_{?r : probe, ?b : axis, ?c : axis} [eps(?a, ?b, ?c) * arm(?r, ?b) * load(?r, ?c)];
+		torque(?a) = torque-engines(?a)
+					 + qs * torque-world(?a)
+					 + 2 * (sum_{?b : axis} [qv(?b) * torque-world(?b)]) * qv(?a)
+					 - 2 * qw * (sum_{?b : axis, ?c : axis} [eps(?a, ?b, ?c) * qv(?b) * torque-world(?c)]);
+
+		// velocities first and then positions from the new velocities, which is what keeps stiff
+		// springs stable with a simple integrator
+		vel'(?a) = vel(?a) + DT * force(?a) / MASS;
+		pos'(?a) = pos(?a) + DT * vel'(?a);
+
+		// the torque first and then the free rotation from the new momentum, as for the velocities.
+		// The free rotation is split into a turn about each axis of the body in order: a turn about
+		// one axis by DT * momentum / INERTIA along it is exact, keeping that component, and turns
+		// the body forward and its momentum in the body backward by the same angle. This keeps the
+		// quaternion of unit length, the momentum in the world unchanged without torque and the
+		// energy from drifting, where a plain Euler step on omega x (I * omega) would let a spinning
+		// body gain energy without end
+		momentum(?a) = INERTIA(?a) * omega(?a) + DT * torque(?a);
+
+		cos-x = cos[0.5 * DT * momentum(@x) / INERTIA(@x)];
+		sin-x = sin[0.5 * DT * momentum(@x) / INERTIA(@x)];
+		momentum-x(?a) = if (?a == @x) then momentum(?a)
+						 else (pow[cos-x, 2] - pow[sin-x, 2]) * momentum(?a)
+							  - 2 * cos-x * sin-x * (sum_{?c : axis} [eps(?a, @x, ?c) * momentum(?c)]);
+		qw-x = cos-x * qw - sin-x * qv(@x);
+		qv-x(?a) = cos-x * qv(?a)
+				   + sin-x * ((if (?a == @x) then qw else 0.0) + (sum_{?b : axis} [eps(?a, ?b, @x) * qv(?b)]));
+
+		cos-y = cos[0.5 * DT * momentum-x(@y) / INERTIA(@y)];
+		sin-y = sin[0.5 * DT * momentum-x(@y) / INERTIA(@y)];
+		momentum-y(?a) = if (?a == @y) then momentum-x(?a)
+						 else (pow[cos-y, 2] - pow[sin-y, 2]) * momentum-x(?a)
+							  - 2 * cos-y * sin-y * (sum_{?c : axis} [eps(?a, @y, ?c) * momentum-x(?c)]);
+		qw-y = cos-y * qw-x - sin-y * qv-x(@y);
+		qv-y(?a) = cos-y * qv-x(?a)
+				   + sin-y * ((if (?a == @y) then qw-x else 0.0) + (sum_{?b : axis} [eps(?a, ?b, @y) * qv-x(?b)]));
+
+		cos-z = cos[0.5 * DT * momentum-y(@z) / INERTIA(@z)];
+		sin-z = sin[0.5 * DT * momentum-y(@z) / INERTIA(@z)];
+		omega'(?a) = (if (?a == @z) then momentum-y(?a)
+					  else (pow[cos-z, 2] - pow[sin-z, 2]) * momentum-y(?a)
+						   - 2 * cos-z * sin-z * (sum_{?c : axis} [eps(?a, @z, ?c) * momentum-y(?c)]))
+					 / INERTIA(?a);
+		qw' = cos-z * qw-y - sin-z * qv-y(@z);
+		qv'(?a) = cos-z * qv-y(?a)
+				  + sin-z * ((if (?a == @z) then qw-y else 0.0) + (sum_{?b : axis} [eps(?a, ?b, @z) * qv-y(?b)]));
+
+		// these are in parentheses since an aggregation takes in everything that follows it
+		crashed' = crashed
+				   | (exists_{?r : probe} [~IS-LEG(?r) ^ (depth(?r) > 0)])
+				   | (exists_{?r : probe} [IS-LEG(?r) ^ (depth(?r) > 0) ^ (vn(?r) < -BREAK-SPEED)])
+				   | (exists_{?r : probe} [~covered(?r)]);
+
+		// three legs are the fewest to stand on, and the acceleration rules out the bottom of a
+		// bounce, where the velocity is zero for a moment
+		settled' = settled
+				   | (((sum_{?r : probe} [IS-LEG(?r) ^ (depth(?r) > 0)]) >= 3)
+					  ^ (sqrt[(sum_{?a : axis} [pow[vel'(?a), 2]]) + 0.000001] < SETTLE-SPEED)
+					  ^ (sqrt[(sum_{?a : axis} [pow[omega'(?a), 2]]) + 0.000001] < SETTLE-SPEED)
+					  ^ (sqrt[(sum_{?a : axis} [pow[force(?a), 2]]) + 0.000001] / MASS < SETTLE-ACCEL)
+					  ^ (sqrt[(sum_{?a : axis} [pow[torque(?a) / INERTIA(?a), 2]]) + 0.000001] < SETTLE-ACCEL));
+
+		on-pad' = exists_{?d : pad} [forall_{?r : probe} [~IS-LEG(?r)
+			| (pow[tip(?r, @x) - PAD-X(?d), 2] + pow[tip(?r, @y) - PAD-Y(?d), 2] <= pow[PAD-RADIUS(?d), 2])]];
+
+		engine-level'(?e) = power(?e);
+	};
+
+	// the tilt is 2 * sin(t / 2) for the angle t between the axis z of the body and the vertical,
+	// since the components x and y of the quaternion hold that sine whatever the heading
+	reward = -(sum_{?e : engine} [ENGINE-COST(?e) * abs[power(?e)]])
+			 + DIST-WEIGHT * (
+				(min_{?d : pad} [sqrt[pow[pos(@x) - PAD-X(?d), 2] + pow[pos(@y) - PAD-Y(?d), 2]
+									  + pow[pos(@z) - PAD-Z(?d), 2] + 0.000001]])
+				- (min_{?d : pad} [sqrt[pow[pos'(@x) - PAD-X(?d), 2] + pow[pos'(@y) - PAD-Y(?d), 2]
+										+ pow[pos'(@z) - PAD-Z(?d), 2] + 0.000001]]))
+			 + SPEED-WEIGHT * (sqrt[(sum_{?a : axis} [pow[vel(?a), 2]]) + 0.000001]
+							   - sqrt[(sum_{?a : axis} [pow[vel'(?a), 2]]) + 0.000001])
+			 + ANGLE-WEIGHT * 2 * (sqrt[pow[qv(@x), 2] + pow[qv(@y), 2] + 0.000001]
+								   - sqrt[pow[qv'(@x), 2] + pow[qv'(@y), 2] + 0.000001])
+			 + (if (settled' ^ ~settled ^ on-pad' ^ ~crashed') then LAND-REWARD else 0.0)
+			 - (if (crashed' ^ ~crashed) then CRASH-COST else 0.0);
+
+	action-preconditions {
+		forall_{?e : engine} [fire(?e) <= 1.0];
+		forall_{?e : engine} [fire(?e) >= (if (REVERSIBLE(?e)) then -1.0 else 0.0)];
+	};
+
+	state-invariants {
+		forall_{?i : xline, ?j : xline} [~NEXT-X(?i, ?j) | (GX(?i) < GX(?j))];
+		forall_{?i : yline, ?j : yline} [~NEXT-Y(?i, ?j) | (GY(?i) < GY(?j))];
+	};
+
+	termination {
+		crashed;
+		settled;
+	};
+}

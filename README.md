@@ -24,7 +24,7 @@
 
 <!-- SUMMARY:START -->
 
-**142 problems in 11 contexts:** ✨ [standalone](#standalone) (12) &middot; 🚀 [physics](#physics) (15) &middot; 🧬 [biology](#biology) (6) &middot; 📦 [or](#or) (15) &middot; 🎮 [arcade](#arcade) (15) &middot; 🤸 [gym](#gym) (6) &middot; 📜 [rddlsim](#rddlsim) (6) &middot; 🏆 [ippc2011](#ippc2011) (16) &middot; 🏆 [ippc2014](#ippc2014) (16) &middot; 🏆 [ippc2018](#ippc2018) (27) &middot; 🏆 [ippc2023](#ippc2023) (8)
+**143 problems in 11 contexts:** ✨ [standalone](#standalone) (12) &middot; 🚀 [physics](#physics) (16) &middot; 🧬 [biology](#biology) (6) &middot; 📦 [or](#or) (15) &middot; 🎮 [arcade](#arcade) (15) &middot; 🤸 [gym](#gym) (6) &middot; 📜 [rddlsim](#rddlsim) (6) &middot; 🏆 [ippc2011](#ippc2011) (16) &middot; 🏆 [ippc2014](#ippc2014) (16) &middot; 🏆 [ippc2018](#ippc2018) (27) &middot; 🏆 [ippc2023](#ippc2023) (8)
 
 <!-- SUMMARY:END -->
 
@@ -184,7 +184,7 @@ Every problem in the repository, grouped by context, with the identifier to pass
 
 <!-- DOMAINS:START -->
 
-**142 problems in 11 contexts:** ✨ [standalone](#standalone) (12) &middot; 🚀 [physics](#physics) (15) &middot; 🧬 [biology](#biology) (6) &middot; 📦 [or](#or) (15) &middot; 🎮 [arcade](#arcade) (15) &middot; 🤸 [gym](#gym) (6) &middot; 📜 [rddlsim](#rddlsim) (6) &middot; 🏆 [ippc2011](#ippc2011) (16) &middot; 🏆 [ippc2014](#ippc2014) (16) &middot; 🏆 [ippc2018](#ippc2018) (27) &middot; 🏆 [ippc2023](#ippc2023) (8)
+**143 problems in 11 contexts:** ✨ [standalone](#standalone) (12) &middot; 🚀 [physics](#physics) (16) &middot; 🧬 [biology](#biology) (6) &middot; 📦 [or](#or) (15) &middot; 🎮 [arcade](#arcade) (15) &middot; 🤸 [gym](#gym) (6) &middot; 📜 [rddlsim](#rddlsim) (6) &middot; 🏆 [ippc2011](#ippc2011) (16) &middot; 🏆 [ippc2014](#ippc2014) (16) &middot; 🏆 [ippc2018](#ippc2018) (27) &middot; 🏆 [ippc2023](#ippc2023) (8)
 
 <a id="standalone"></a>
 
@@ -222,6 +222,7 @@ Physical systems and control.
 | <img src="docs/thumbnails/CartPoleSwingUp_physics.png" width="64" alt=""> | <code>CartPoleSwingUp_<wbr>physics</code> | 0 | Swing up a pole on a cart |
 | <img src="docs/thumbnails/Highway_Continuous_physics.png" width="64" alt=""> | <code>Highway_<wbr>Continuous_<wbr>physics</code> | 0&ndash;4 | Drive through highway traffic |
 | <img src="docs/thumbnails/Highway_Discrete_physics.png" width="64" alt=""> | <code>Highway_<wbr>Discrete_<wbr>physics</code> | 0&ndash;4 | Drive through highway traffic |
+| <img src="docs/thumbnails/Lander3d_physics.png" width="64" alt=""> | <code>Lander3d_<wbr>physics</code> | 0, 1 | Land a craft on a pad in 3D |
 | <img src="docs/thumbnails/Lander_Continuous_physics.png" width="64" alt=""> | <code>Lander_<wbr>Continuous_<wbr>physics</code> | 0&ndash;2 | Land a craft on a pad |
 | <img src="docs/thumbnails/Lander_Discrete_physics.png" width="64" alt=""> | <code>Lander_<wbr>Discrete_<wbr>physics</code> | 0&ndash;2 | Land a craft on a pad |
 | <img src="docs/thumbnails/Pinball_physics.png" width="64" alt=""> | <code>Pinball_<wbr>physics</code> | 0&ndash;3 | Steer a ball around obstacles |

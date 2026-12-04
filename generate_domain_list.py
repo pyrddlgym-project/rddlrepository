@@ -90,6 +90,7 @@ SHORT = {
     'CartPoleSwingUp': 'Swing up a pole on a cart',
     'Highway': 'Drive through highway traffic',
     'Lander': 'Land a craft on a pad',
+    'Lander3d': 'Land a craft on a pad in 3D',
     'Pinball': 'Steer a ball around obstacles',
     'Quadcopter': 'Fly a swarm of quadcopters',
     'Reacher': 'Reach a target with a robot arm',
