@@ -1,0 +1,29 @@
+// The stock of instance 0 traded ten times a day for a week, N = 50 and TAU = 0.1 day, close to the
+// limit of continuous trading, where the schedules of the paper have a finite limit: the same
+// intrinsic time scale 1 / kappa of about 1.7 days, but ten times as many decisions to plan.
+non-fluents optimal_execution_nf3 {
+	domain = optimal_execution;
+
+	objects {
+		asset : {stock};
+	};
+
+	non-fluents {
+		HOLDINGS(stock) = 1000000.0;
+		STEPS = 50;
+		TAU = 0.1;
+		COV(stock, stock) = 0.9025;		// sigma^2 = 0.95^2
+		FIXED(stock) = 0.0625;
+		TEMP(stock, stock) = 0.0000025;
+		PERM(stock, stock) = 0.00000025;
+		LAMBDA = 0.000001;
+	};
+}
+
+instance optimal_execution_inst3 {
+	domain = optimal_execution;
+	non-fluents = optimal_execution_nf3;
+	max-nondef-actions = pos-inf;
+	horizon = 50;
+	discount = 1.0;
+}

@@ -1,0 +1,31 @@
+// The stock of instance 0 with the drift of Section 4.1 of Almgren and Chriss: a 10% expected
+// annual return, alpha = 0.1 / 250 * 50 = 0.02 $/share/day. The optimal schedule (26) holds more
+// for longer, relaxing towards the static optimum x_bar = alpha / (2 lambda sigma^2) before selling
+// the rest at the end.
+non-fluents optimal_execution_nf1 {
+	domain = optimal_execution;
+
+	objects {
+		asset : {stock};
+	};
+
+	non-fluents {
+		HOLDINGS(stock) = 1000000.0;
+		STEPS = 5;
+		TAU = 1.0;
+		COV(stock, stock) = 0.9025;
+		DRIFT(stock) = 0.02;
+		FIXED(stock) = 0.0625;
+		TEMP(stock, stock) = 0.0000025;
+		PERM(stock, stock) = 0.00000025;
+		LAMBDA = 0.000001;
+	};
+}
+
+instance optimal_execution_inst1 {
+	domain = optimal_execution;
+	non-fluents = optimal_execution_nf1;
+	max-nondef-actions = pos-inf;
+	horizon = 5;
+	discount = 1.0;
+}

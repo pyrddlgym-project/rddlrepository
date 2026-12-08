@@ -1,0 +1,184 @@
+////////////////////////////////////////////////////////////////////
+// Optimal execution of a portfolio transaction under market impact, after
+// the model of Almgren and Chriss. A trader holds X(a) units of each asset
+// a and must trade them all away in N periods of length TAU (T = N * TAU),
+// trading off the market impact of trading fast against the risk of the
+// price moving while the position is still held. A negative holding is a
+// short position, bought back in the same way (a buy program).
+//
+// The model follows the paper, with its equation numbers:
+//
+//   trade      n_k = x_{k-1} - x_k, units sold in period k, so x_N = 0:
+//              the trade of the last period is forced to be the rest
+//   price      S_k = S_{k-1} + TAU^(1/2) sigma xi_k + alpha TAU - TAU g(n_k / TAU)     (1, 23)
+//   received   S~_k = S_{k-1} - h(n_k / TAU)                                       (2)
+//   impact     g(v) = Gamma v,  h(v) = epsilon sgn(v) + H v                (6, 7, A.1)
+//
+// with sigma any factor of the covariance C = sigma sigma^T of the price
+// changes per unit time and xi_k independent standard normal variables.
+// Gamma (PERM) and H (TEMP) need not be diagonal or symmetric: the entry
+// (a, b) is the drop in the price of a from selling b at a unit rate.
+//
+// The prices are kept as their change S_k - S_0 from the start, since the
+// model is arithmetic and nothing depends on S_0. The reward of period k is
+//
+//   n_k^T (S~_k - S_0) - LAMBDA TAU x_k^T C x_k
+//
+// over all assets, with x_k the holdings after the trade. Its sum over an
+// episode is minus the implementation shortfall X^T S_0 - sum_k n_k^T S~_k
+// (3) less LAMBDA times sum_k TAU x_k^T C x_k, the variance V of the
+// shortfall (5, A.1). For any trading schedule fixed in advance, the
+// expected return is therefore exactly -(E + LAMBDA V), the objective (15)
+// of the paper, with E the expected shortfall (8, 24, A.1). Since the
+// holdings do not depend on the noise, the paper's optimal static schedule
+// is also optimal among the policies that react to the prices, so the
+// closed forms of the paper are the optimal values of this domain:
+// with one asset and no drift, x_j = sinh(kappa (T - t_j)) / sinh(kappa T) X
+// (17), where 2 (cosh(kappa TAU) - 1) / TAU^2 = LAMBDA sigma^2 / eta~ and
+// eta~ = eta - gamma TAU / 2 (8, 16), and E and V are given by (20); with
+// drift, x_j is given by (26). The cost epsilon |n| is in the closed forms
+// only when every asset is traded in one direction throughout.
+//
+// The paper needs eta~ > 0, and H - Gamma TAU / 2 positive definite with
+// several assets, so that E is strictly convex. C must be positive definite,
+// since its Cholesky factor drives the prices. Each trade is limited to the
+// absolute initial holding of its asset in either direction, a box that
+// holds the optimal trades of the instances given here; the paper itself
+// has no limit.
+//
+// Units: shares for holdings, days for time, dollars per share for prices,
+// dollars for the reward.
+//
+// References:
+//		Almgren, Robert, and Neil Chriss. "Optimal execution of portfolio
+//		transactions." Journal of Risk 3 (2001): 5-40.
+//
+// Author(s):
+//		Mike Gimelfarb (mgimelfarb@yahoo.ca)
+//
+////////////////////////////////////////////////////////////////////
+domain optimal_execution {
+
+	requirements = {
+		reward-deterministic
+	};
+
+	types {
+		asset : object;
+	};
+
+	pvariables {
+
+		/////////////////
+		// NON-FLUENTS
+		/////////////////
+
+		// X: the initial holding in shares, negative for a short position
+		HOLDINGS(asset)       : { non-fluent, real, default = 0.0 };
+
+		// N and TAU: the number of trading periods and their length in days
+		STEPS                 : { non-fluent, int, default = 5 };
+		TAU                   : { non-fluent, real, default = 1.0 };
+
+		// C: covariance of the price changes of two assets per day, ($/share)^2/day
+		COV(asset, asset)     : { non-fluent, real, default = 0.0 };
+
+		// alpha: expected drift of the price, $/share/day
+		DRIFT(asset)          : { non-fluent, real, default = 0.0 };
+
+		// Gamma: permanent impact on the first asset of selling the second, ($/share)/share
+		PERM(asset, asset)    : { non-fluent, real, default = 0.0 };
+
+		// H: temporary impact on the first asset of selling the second at a unit rate,
+		// ($/share)/(share/day)
+		TEMP(asset, asset)    : { non-fluent, real, default = 0.0 };
+
+		// epsilon: fixed cost of trading, such as half the bid-ask spread plus fees, $/share
+		FIXED(asset)          : { non-fluent, real, default = 0.0 };
+
+		// lambda: aversion to the variance of the shortfall, 1/$
+		LAMBDA                : { non-fluent, real, default = 0.0 };
+
+		/////////////////
+		// INTERM-FLUENTS
+		/////////////////
+
+		// a lower triangular factor sigma of C, and independent standard normal noise xi
+		vol(asset, asset)     : { interm-fluent, real };
+		noise(asset)          : { interm-fluent, real };
+
+		// x_{k-1}: the holding before the trade
+		hold(asset)           : { interm-fluent, real };
+
+		// n_k: the units sold in the period, all that is left in the last period
+		trade(asset)          : { interm-fluent, real };
+
+		// S~_k - S_0: the price received per unit sold, relative to the initial price
+		received(asset)       : { interm-fluent, real };
+
+		/////////////////
+		// STATE-FLUENTS
+		/////////////////
+
+		// X - x_k: the units sold so far
+		sold(asset)           : { state-fluent, real, default = 0.0 };
+
+		// S_k - S_0: the change of the market price since the start
+		move(asset)           : { state-fluent, real, default = 0.0 };
+
+		// k: the number of periods traded
+		period                : { state-fluent, int, default = 0 };
+
+		/////////////////
+		// ACTION-FLUENTS
+		/////////////////
+
+		// the units to sell in the period, negative to buy
+		sell(asset)           : { action-fluent, real, default = 0.0 };
+	};
+
+	cpfs {
+
+		vol(?a, ?b) = cholesky[row=?a, col=?b][COV(?a, ?b)];
+		noise(?a) = Normal(0.0, 1.0);
+
+		hold(?a) = HOLDINGS(?a) - sold(?a);
+		trade(?a) = if (period >= STEPS - 1) then hold(?a) else sell(?a);
+
+		// the price received, depressed by the temporary impact h(n_k / TAU) (2)
+		received(?a) = move(?a) - FIXED(?a) * sgn[trade(?a)]
+			- (sum_{?b : asset} [TEMP(?a, ?b) * trade(?b)]) / TAU;
+
+		sold'(?a) = sold(?a) + trade(?a);
+
+		// the random walk with drift and permanent impact TAU g(n_k / TAU) = Gamma n_k (1, 23)
+		move'(?a) = move(?a) + sqrt[TAU] * (sum_{?b : asset} [vol(?a, ?b) * noise(?b)])
+			+ DRIFT(?a) * TAU - (sum_{?b : asset} [PERM(?a, ?b) * trade(?b)]);
+
+		period' = period + 1;
+	};
+
+	// the proceeds relative to the initial value, less the variance of the shortfall
+	// in this period times LAMBDA
+	reward = (sum_{?a : asset} [trade(?a) * received(?a)])
+		- LAMBDA * TAU * (sum_{?a : asset, ?b : asset} [
+			(HOLDINGS(?a) - sold'(?a)) * COV(?a, ?b) * (HOLDINGS(?b) - sold'(?b))]);
+
+	termination {
+		period >= STEPS;
+	};
+
+	action-preconditions {
+		forall_{?a : asset} [sell(?a) >= -abs[HOLDINGS(?a)]];
+		forall_{?a : asset} [sell(?a) <= abs[HOLDINGS(?a)]];
+	};
+
+	state-invariants {
+		STEPS >= 1;
+		TAU > 0;
+		LAMBDA >= 0;
+		forall_{?a : asset} [COV(?a, ?a) > 0];
+		forall_{?a : asset, ?b : asset} [COV(?a, ?b) == COV(?b, ?a)];
+		forall_{?a : asset} [FIXED(?a) >= 0];
+	};
+}

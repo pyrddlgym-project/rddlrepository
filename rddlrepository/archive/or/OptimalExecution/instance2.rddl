@@ -1,0 +1,39 @@
+// The two securities of Appendix A.4 and Table 3 of Almgren and Chriss: the stock of instance 0, and
+// a $100 stock with 15% annual volatility and a daily volume of 20 million shares, more liquid and
+// less volatile, ten million shares of each sold in one week of daily trades. The model parameters
+// are found as in Section 3.4 with the same spread of 1/8: sigma_2 = 0.15 / sqrt(250) * 100 = 0.95,
+// eta_2 = (1/8) / (0.01 * 2e7), gamma_2 = (1/8) / (0.1 * 2e7). Table 3 gives the annual covariance
+// as the matrix [30% 10%; 10% 15%], with the volatilities on its diagonal, so its corner is read here
+// as the square root of the annual covariance of the returns, 0.1^2 = 0.01, a correlation of 0.22:
+// the daily covariance of the prices is 0.01 / 250 * 50 * 100 = 0.2.
+non-fluents optimal_execution_nf2 {
+	domain = optimal_execution;
+
+	objects {
+		asset : {stock1, stock2};
+	};
+
+	non-fluents {
+		HOLDINGS(stock1) = 10000000.0;
+		HOLDINGS(stock2) = 10000000.0;
+		STEPS = 5;
+		TAU = 1.0;
+		COV(stock1, stock1) = 0.9025; COV(stock1, stock2) = 0.2;
+		COV(stock2, stock1) = 0.2; COV(stock2, stock2) = 0.9025;
+		FIXED(stock1) = 0.0625;
+		FIXED(stock2) = 0.0625;
+		TEMP(stock1, stock1) = 0.0000025;
+		TEMP(stock2, stock2) = 0.000000625;
+		PERM(stock1, stock1) = 0.00000025;
+		PERM(stock2, stock2) = 0.0000000625;
+		LAMBDA = 0.000001;
+	};
+}
+
+instance optimal_execution_inst2 {
+	domain = optimal_execution;
+	non-fluents = optimal_execution_nf2;
+	max-nondef-actions = pos-inf;
+	horizon = 5;
+	discount = 1.0;
+}

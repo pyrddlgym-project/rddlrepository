@@ -1,0 +1,79 @@
+// A rebalance of ten stocks in one week, four trades a day (N = 20, TAU = 0.25 day): some are sold
+// and some bought, with prices that move together and trades that move each other's prices. Made by
+// a script with a fixed seed: prices of $20 to $200, daily volumes of 1 to 30 million shares and
+// annual volatilities of 20% to 45%, with one market factor of 18% volatility. As in Section 3.4 of
+// Almgren and Chriss, epsilon is half the spread, taken as 0.05% of the price but at least a cent,
+// trading 1% of the daily volume costs one spread for the moment and 10% of it one spread for
+// good. The cross impacts of H and Gamma are 0.2 times the correlation of the returns times the
+// geometric mean of the impacts of the two stocks, so that H - Gamma TAU / 2 is positive definite.
+non-fluents optimal_execution_nf4 {
+	domain = optimal_execution;
+
+	objects {
+		asset : {stock01, stock02, stock03, stock04, stock05, stock06, stock07, stock08, stock09, stock10};
+	};
+
+	non-fluents {
+		STEPS = 20;
+		TAU = 0.25;
+		LAMBDA = 0.000001;
+		HOLDINGS(stock01) = 10760000;	// $190, 27.2M shares a day, 33% volatility, beta 1.16
+		HOLDINGS(stock02) = 1728000;	// $112, 14.8M shares a day, 36% volatility, beta 1.35
+		HOLDINGS(stock03) = -6291000;	// $196, 13.5M shares a day, 43% volatility, beta 1.13
+		HOLDINGS(stock04) = 7525000;	// $35, 23.9M shares a day, 35% volatility, beta 0.71
+		HOLDINGS(stock05) = -12630000;	// $129, 29.5M shares a day, 27% volatility, beta 1.00
+		HOLDINGS(stock06) = -2461000;	// $88, 11.7M shares a day, 43% volatility, beta 0.99
+		HOLDINGS(stock07) = -7288000;	// $164, 29.1M shares a day, 32% volatility, beta 1.00
+		HOLDINGS(stock08) = 6674000;	// $51, 27.9M shares a day, 37% volatility, beta 1.37
+		HOLDINGS(stock09) = 3032000;	// $177, 6.2M shares a day, 32% volatility, beta 0.88
+		HOLDINGS(stock10) = -5082000;	// $118, 18.7M shares a day, 25% volatility, beta 0.78
+		FIXED(stock01) = 0.0475;
+		FIXED(stock02) = 0.028;
+		FIXED(stock03) = 0.049;
+		FIXED(stock04) = 0.00875;
+		FIXED(stock05) = 0.03225;
+		FIXED(stock06) = 0.022;
+		FIXED(stock07) = 0.041;
+		FIXED(stock08) = 0.01275;
+		FIXED(stock09) = 0.04425;
+		FIXED(stock10) = 0.0295;
+		COV(stock01, stock01) = 15.73; COV(stock01, stock02) = 4.319; COV(stock01, stock03) = 6.326; COV(stock01, stock04) = 0.7098; COV(stock01, stock05) = 3.685; COV(stock01, stock06) = 2.488; COV(stock01, stock07) = 4.684; COV(stock01, stock08) = 1.996; COV(stock01, stock09) = 4.449; COV(stock01, stock10) = 2.629;
+		COV(stock02, stock01) = 4.319; COV(stock02, stock02) = 6.503; COV(stock02, stock03) = 4.34; COV(stock02, stock04) = 0.4869; COV(stock02, stock05) = 2.528; COV(stock02, stock06) = 1.707; COV(stock02, stock07) = 3.214; COV(stock02, stock08) = 1.369; COV(stock02, stock09) = 3.052; COV(stock02, stock10) = 1.804;
+		COV(stock03, stock01) = 6.326; COV(stock03, stock02) = 4.34; COV(stock03, stock03) = 28.41; COV(stock03, stock04) = 0.7133; COV(stock03, stock05) = 3.703; COV(stock03, stock06) = 2.501; COV(stock03, stock07) = 4.707; COV(stock03, stock08) = 2.006; COV(stock03, stock09) = 4.471; COV(stock03, stock10) = 2.642;
+		COV(stock04, stock01) = 0.7098; COV(stock04, stock02) = 0.4869; COV(stock04, stock03) = 0.7133; COV(stock04, stock04) = 0.6002; COV(stock04, stock05) = 0.4155; COV(stock04, stock06) = 0.2806; COV(stock04, stock07) = 0.5282; COV(stock04, stock08) = 0.225; COV(stock04, stock09) = 0.5016; COV(stock04, stock10) = 0.2964;
+		COV(stock05, stock01) = 3.685; COV(stock05, stock02) = 2.528; COV(stock05, stock03) = 3.703; COV(stock05, stock04) = 0.4155; COV(stock05, stock05) = 4.853; COV(stock05, stock06) = 1.457; COV(stock05, stock07) = 2.742; COV(stock05, stock08) = 1.168; COV(stock05, stock09) = 2.604; COV(stock05, stock10) = 1.539;
+		COV(stock06, stock01) = 2.488; COV(stock06, stock02) = 1.707; COV(stock06, stock03) = 2.501; COV(stock06, stock04) = 0.2806; COV(stock06, stock05) = 1.457; COV(stock06, stock06) = 5.727; COV(stock06, stock07) = 1.852; COV(stock06, stock08) = 0.7889; COV(stock06, stock09) = 1.759; COV(stock06, stock10) = 1.039;
+		COV(stock07, stock01) = 4.684; COV(stock07, stock02) = 3.214; COV(stock07, stock03) = 4.707; COV(stock07, stock04) = 0.5282; COV(stock07, stock05) = 2.742; COV(stock07, stock06) = 1.852; COV(stock07, stock07) = 11.02; COV(stock07, stock08) = 1.485; COV(stock07, stock09) = 3.311; COV(stock07, stock10) = 1.956;
+		COV(stock08, stock01) = 1.996; COV(stock08, stock02) = 1.369; COV(stock08, stock03) = 2.006; COV(stock08, stock04) = 0.225; COV(stock08, stock05) = 1.168; COV(stock08, stock06) = 0.7889; COV(stock08, stock07) = 1.485; COV(stock08, stock08) = 1.424; COV(stock08, stock09) = 1.41; COV(stock08, stock10) = 0.8334;
+		COV(stock09, stock01) = 4.449; COV(stock09, stock02) = 3.052; COV(stock09, stock03) = 4.471; COV(stock09, stock04) = 0.5016; COV(stock09, stock05) = 2.604; COV(stock09, stock06) = 1.759; COV(stock09, stock07) = 3.311; COV(stock09, stock08) = 1.41; COV(stock09, stock09) = 12.83; COV(stock09, stock10) = 1.858;
+		COV(stock10, stock01) = 2.629; COV(stock10, stock02) = 1.804; COV(stock10, stock03) = 2.642; COV(stock10, stock04) = 0.2964; COV(stock10, stock05) = 1.539; COV(stock10, stock06) = 1.039; COV(stock10, stock07) = 1.956; COV(stock10, stock08) = 0.8334; COV(stock10, stock09) = 1.858; COV(stock10, stock10) = 3.481;
+		TEMP(stock01, stock01) = 0.0000003493; TEMP(stock01, stock02) = 0.00000003105; TEMP(stock01, stock03) = 0.00000003014; TEMP(stock01, stock04) = 0.000000007389; TEMP(stock01, stock05) = 0.00000002331; TEMP(stock01, stock06) = 0.00000001901; TEMP(stock01, stock07) = 0.00000002233; TEMP(stock01, stock08) = 0.00000001507; TEMP(stock01, stock09) = 0.00000004423; TEMP(stock01, stock10) = 0.00000002359;
+		TEMP(stock02, stock01) = 0.00000003105; TEMP(stock02, stock02) = 0.0000003784; TEMP(stock02, stock03) = 0.00000003347; TEMP(stock02, stock04) = 0.000000008205; TEMP(stock02, stock05) = 0.00000002589; TEMP(stock02, stock06) = 0.0000000211; TEMP(stock02, stock07) = 0.0000000248; TEMP(stock02, stock08) = 0.00000001673; TEMP(stock02, stock09) = 0.00000004911; TEMP(stock02, stock10) = 0.0000000262;
+		TEMP(stock03, stock01) = 0.00000003014; TEMP(stock03, stock02) = 0.00000003347; TEMP(stock03, stock03) = 0.0000007259; TEMP(stock03, stock04) = 0.000000007964; TEMP(stock03, stock05) = 0.00000002513; TEMP(stock03, stock06) = 0.00000002048; TEMP(stock03, stock07) = 0.00000002407; TEMP(stock03, stock08) = 0.00000001624; TEMP(stock03, stock09) = 0.00000004767; TEMP(stock03, stock10) = 0.00000002543;
+		TEMP(stock04, stock01) = 0.000000007389; TEMP(stock04, stock02) = 0.000000008205; TEMP(stock04, stock03) = 0.000000007964; TEMP(stock04, stock04) = 0.00000007322; TEMP(stock04, stock05) = 0.00000000616; TEMP(stock04, stock06) = 0.000000005022; TEMP(stock04, stock07) = 0.000000005901; TEMP(stock04, stock08) = 0.000000003982; TEMP(stock04, stock09) = 0.00000001169; TEMP(stock04, stock10) = 0.000000006234;
+		TEMP(stock05, stock01) = 0.00000002331; TEMP(stock05, stock02) = 0.00000002589; TEMP(stock05, stock03) = 0.00000002513; TEMP(stock05, stock04) = 0.00000000616; TEMP(stock05, stock05) = 0.0000002186; TEMP(stock05, stock06) = 0.00000001584; TEMP(stock05, stock07) = 0.00000001862; TEMP(stock05, stock08) = 0.00000001256; TEMP(stock05, stock09) = 0.00000003687; TEMP(stock05, stock10) = 0.00000001967;
+		TEMP(stock06, stock01) = 0.00000001901; TEMP(stock06, stock02) = 0.0000000211; TEMP(stock06, stock03) = 0.00000002048; TEMP(stock06, stock04) = 0.000000005022; TEMP(stock06, stock05) = 0.00000001584; TEMP(stock06, stock06) = 0.0000003761; TEMP(stock06, stock07) = 0.00000001518; TEMP(stock06, stock08) = 0.00000001024; TEMP(stock06, stock09) = 0.00000003006; TEMP(stock06, stock10) = 0.00000001603;
+		TEMP(stock07, stock01) = 0.00000002233; TEMP(stock07, stock02) = 0.0000000248; TEMP(stock07, stock03) = 0.00000002407; TEMP(stock07, stock04) = 0.000000005901; TEMP(stock07, stock05) = 0.00000001862; TEMP(stock07, stock06) = 0.00000001518; TEMP(stock07, stock07) = 0.0000002818; TEMP(stock07, stock08) = 0.00000001203; TEMP(stock07, stock09) = 0.00000003532; TEMP(stock07, stock10) = 0.00000001884;
+		TEMP(stock08, stock01) = 0.00000001507; TEMP(stock08, stock02) = 0.00000001673; TEMP(stock08, stock03) = 0.00000001624; TEMP(stock08, stock04) = 0.000000003982; TEMP(stock08, stock05) = 0.00000001256; TEMP(stock08, stock06) = 0.00000001024; TEMP(stock08, stock07) = 0.00000001203; TEMP(stock08, stock08) = 0.0000000914; TEMP(stock08, stock09) = 0.00000002383; TEMP(stock08, stock10) = 0.00000001271;
+		TEMP(stock09, stock01) = 0.00000004423; TEMP(stock09, stock02) = 0.00000004911; TEMP(stock09, stock03) = 0.00000004767; TEMP(stock09, stock04) = 0.00000001169; TEMP(stock09, stock05) = 0.00000003687; TEMP(stock09, stock06) = 0.00000003006; TEMP(stock09, stock07) = 0.00000003532; TEMP(stock09, stock08) = 0.00000002383; TEMP(stock09, stock09) = 0.000001427; TEMP(stock09, stock10) = 0.00000003731;
+		TEMP(stock10, stock01) = 0.00000002359; TEMP(stock10, stock02) = 0.0000000262; TEMP(stock10, stock03) = 0.00000002543; TEMP(stock10, stock04) = 0.000000006234; TEMP(stock10, stock05) = 0.00000001967; TEMP(stock10, stock06) = 0.00000001603; TEMP(stock10, stock07) = 0.00000001884; TEMP(stock10, stock08) = 0.00000001271; TEMP(stock10, stock09) = 0.00000003731; TEMP(stock10, stock10) = 0.0000003155;
+		PERM(stock01, stock01) = 0.00000003493; PERM(stock01, stock02) = 0.000000003105; PERM(stock01, stock03) = 0.000000003014; PERM(stock01, stock04) = 0.0000000007389; PERM(stock01, stock05) = 0.000000002331; PERM(stock01, stock06) = 0.000000001901; PERM(stock01, stock07) = 0.000000002233; PERM(stock01, stock08) = 0.000000001507; PERM(stock01, stock09) = 0.000000004423; PERM(stock01, stock10) = 0.000000002359;
+		PERM(stock02, stock01) = 0.000000003105; PERM(stock02, stock02) = 0.00000003784; PERM(stock02, stock03) = 0.000000003347; PERM(stock02, stock04) = 0.0000000008205; PERM(stock02, stock05) = 0.000000002589; PERM(stock02, stock06) = 0.00000000211; PERM(stock02, stock07) = 0.00000000248; PERM(stock02, stock08) = 0.000000001673; PERM(stock02, stock09) = 0.000000004911; PERM(stock02, stock10) = 0.00000000262;
+		PERM(stock03, stock01) = 0.000000003014; PERM(stock03, stock02) = 0.000000003347; PERM(stock03, stock03) = 0.00000007259; PERM(stock03, stock04) = 0.0000000007964; PERM(stock03, stock05) = 0.000000002513; PERM(stock03, stock06) = 0.000000002048; PERM(stock03, stock07) = 0.000000002407; PERM(stock03, stock08) = 0.000000001624; PERM(stock03, stock09) = 0.000000004767; PERM(stock03, stock10) = 0.000000002543;
+		PERM(stock04, stock01) = 0.0000000007389; PERM(stock04, stock02) = 0.0000000008205; PERM(stock04, stock03) = 0.0000000007964; PERM(stock04, stock04) = 0.000000007322; PERM(stock04, stock05) = 0.000000000616; PERM(stock04, stock06) = 0.0000000005022; PERM(stock04, stock07) = 0.0000000005901; PERM(stock04, stock08) = 0.0000000003982; PERM(stock04, stock09) = 0.000000001169; PERM(stock04, stock10) = 0.0000000006234;
+		PERM(stock05, stock01) = 0.000000002331; PERM(stock05, stock02) = 0.000000002589; PERM(stock05, stock03) = 0.000000002513; PERM(stock05, stock04) = 0.000000000616; PERM(stock05, stock05) = 0.00000002186; PERM(stock05, stock06) = 0.000000001584; PERM(stock05, stock07) = 0.000000001862; PERM(stock05, stock08) = 0.000000001256; PERM(stock05, stock09) = 0.000000003687; PERM(stock05, stock10) = 0.000000001967;
+		PERM(stock06, stock01) = 0.000000001901; PERM(stock06, stock02) = 0.00000000211; PERM(stock06, stock03) = 0.000000002048; PERM(stock06, stock04) = 0.0000000005022; PERM(stock06, stock05) = 0.000000001584; PERM(stock06, stock06) = 0.00000003761; PERM(stock06, stock07) = 0.000000001518; PERM(stock06, stock08) = 0.000000001024; PERM(stock06, stock09) = 0.000000003006; PERM(stock06, stock10) = 0.000000001603;
+		PERM(stock07, stock01) = 0.000000002233; PERM(stock07, stock02) = 0.00000000248; PERM(stock07, stock03) = 0.000000002407; PERM(stock07, stock04) = 0.0000000005901; PERM(stock07, stock05) = 0.000000001862; PERM(stock07, stock06) = 0.000000001518; PERM(stock07, stock07) = 0.00000002818; PERM(stock07, stock08) = 0.000000001203; PERM(stock07, stock09) = 0.000000003532; PERM(stock07, stock10) = 0.000000001884;
+		PERM(stock08, stock01) = 0.000000001507; PERM(stock08, stock02) = 0.000000001673; PERM(stock08, stock03) = 0.000000001624; PERM(stock08, stock04) = 0.0000000003982; PERM(stock08, stock05) = 0.000000001256; PERM(stock08, stock06) = 0.000000001024; PERM(stock08, stock07) = 0.000000001203; PERM(stock08, stock08) = 0.00000000914; PERM(stock08, stock09) = 0.000000002383; PERM(stock08, stock10) = 0.000000001271;
+		PERM(stock09, stock01) = 0.000000004423; PERM(stock09, stock02) = 0.000000004911; PERM(stock09, stock03) = 0.000000004767; PERM(stock09, stock04) = 0.000000001169; PERM(stock09, stock05) = 0.000000003687; PERM(stock09, stock06) = 0.000000003006; PERM(stock09, stock07) = 0.000000003532; PERM(stock09, stock08) = 0.000000002383; PERM(stock09, stock09) = 0.0000001427; PERM(stock09, stock10) = 0.000000003731;
+		PERM(stock10, stock01) = 0.000000002359; PERM(stock10, stock02) = 0.00000000262; PERM(stock10, stock03) = 0.000000002543; PERM(stock10, stock04) = 0.0000000006234; PERM(stock10, stock05) = 0.000000001967; PERM(stock10, stock06) = 0.000000001603; PERM(stock10, stock07) = 0.000000001884; PERM(stock10, stock08) = 0.000000001271; PERM(stock10, stock09) = 0.000000003731; PERM(stock10, stock10) = 0.00000003155;
+	};
+}
+
+instance optimal_execution_inst4 {
+	domain = optimal_execution;
+	non-fluents = optimal_execution_nf4;
+	max-nondef-actions = pos-inf;
+	horizon = 20;
+	discount = 1.0;
+}
