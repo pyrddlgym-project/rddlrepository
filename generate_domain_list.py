@@ -63,7 +63,7 @@ def icon(context):
 
 
 # words in a problem's name that mark a version of its domain, not the domain itself
-VERSIONS = {'MDP', 'POMDP', 'Continuous', 'Discrete', 'Mixed', 'ComplexPhases', 'SimplePhases'}
+VERSIONS = {'MDP', 'POMDP', 'Continuous', 'Discrete', 'Mixed', 'SinCosYaw', 'ComplexPhases', 'SimplePhases'}
 
 # a few words about each domain, by problem name or by the name of the domain without its context and
 # version (see label); a new domain without one gets its full description and a reminder
