@@ -1,0 +1,138 @@
+///////////////////////////////////////////////////////////////////////////////
+//
+// A multi-UAV problem where a group of UAVs have to reach goal positions in
+// in the 3d Space.
+//
+// Same problem as UAV/Continuous with another state encoding: the yaw is stored
+// as its unit vector (cos-psi, sin-psi) instead of the angle psi. The angle psi
+// grows without bound and can change by hundreds of radians in one step at low
+// speed, while the vector stays bounded and continuous, which is easier to
+// learn a model of from traces. Every step rotates the vector by the same yaw
+// change as UAV/Continuous, so the motion is the same.
+//
+///////////////////////////////////////////////////////////////////////////////
+
+domain kinematic_UAVs_con_sincosyaw{
+
+types {
+    aircraft : object;
+};
+
+pvariables {
+
+    CONTROLLABLE(aircraft) : { non-fluent, bool, default = false}; // which aircraft can be controlled
+    GRAVITY : { non-fluent, real, default = 9.8};
+
+    // Bounds on the position of the aircraft
+    MIN-X : { non-fluent, real, default = -50000.0};
+    MAX-X : { non-fluent, real, default = 50000.0};
+    MIN-Y : { non-fluent, real, default = -50000.0};
+    MAX-Y : { non-fluent, real, default = 50000.0};
+    MIN-Z : { non-fluent, real, default = -50000.0};
+    MAX-Z : { non-fluent, real, default = 50000.0};
+
+    SCALE-FACTOR  : { non-fluent, real, default = 0.1 };          // time scale factor for dynamic equations
+    RANDOM-WALK-COEFF : {non-fluent, real, default = 0.1 };       // variance constant for random walk of non controllable UAVs
+    VEL-REG     : {non-fluent, real, default = 0.001};            // regularizatino factor when dividing by zero velocity
+
+    // bounds on actions
+    MIN-ACC(aircraft) : {non-fluent, real, default = -1.0};
+    MAX-ACC(aircraft) : {non-fluent, real, default = 1.0};
+    MIN-DELTA-PHI(aircraft) : {non-fluent, real, default = -1.0};
+    MAX-DELTA-PHI(aircraft) : {non-fluent, real, default = 1.0};
+    MIN-DELTA-THETA(aircraft) : {non-fluent, real, default = -1.0};
+    MAX-DELTA-THETA(aircraft) : {non-fluent, real, default = 1.0};
+
+    // goal position
+    GOAL-X(aircraft) : {non-fluent, real, default = 100.0};
+    GOAL-Y(aircraft) : {non-fluent, real, default = 100.0};
+    GOAL-Z(aircraft) : {non-fluent, real, default = 100.0};
+
+    // States
+    // Cartesian Coordinates
+    pos-x(aircraft) : { state-fluent, real, default = 0.0 }; // X axis coordinate
+    pos-y(aircraft) : { state-fluent, real, default = 0.0 }; // Y axis coordinate
+    pos-z(aircraft) : { state-fluent, real, default = 0.0 }; // Z axis coordinate
+    // Angles
+    theta(aircraft) : { state-fluent, real, default = 0.0 };  // pitch
+    phi(aircraft) : { state-fluent, real, default = 0.0 };    // roll
+    cos-psi(aircraft) : { state-fluent, real, default = 1.0 };  // cosine of the yaw
+    sin-psi(aircraft) : { state-fluent, real, default = 0.0 };  // sine of the yaw
+    turn(aircraft) : { interm-fluent, real };                   // yaw change of this step
+    // velocity
+    vel(aircraft) : { state-fluent, real, default = 1.0 }; // velocity in the direction of the nose
+
+    // actions
+    set-acc(aircraft)  :  { action-fluent, real, default = 0.0 };
+    set-phi(aircraft)  :  { action-fluent, real, default = 0.0 };
+    set-theta(aircraft)  :  { action-fluent, real, default = 0.0 };
+   
+};
+
+cpfs {
+
+    // position changes for each time step
+    pos-x'(?a) = if (CONTROLLABLE(?a))
+                 then pos-x(?a) + SCALE-FACTOR * vel(?a) * cos-psi(?a) * cos[theta(?a)]
+                 else pos-x(?a) + Normal(0.0, RANDOM-WALK-COEFF);
+    pos-y'(?a) = if (CONTROLLABLE(?a))
+                 then pos-y(?a) + SCALE-FACTOR * vel(?a) * sin-psi(?a) * cos[theta(?a)]
+                 else pos-y(?a) + Normal(0.0, RANDOM-WALK-COEFF);
+    pos-z'(?a) = if (CONTROLLABLE(?a))
+                 then pos-z(?a) + SCALE-FACTOR * vel(?a) * sin[theta(?a)]
+                 else pos-z(?a) + Normal(0.0, RANDOM-WALK-COEFF);
+
+    // velocity
+    vel'(?a) = if (CONTROLLABLE(?a))
+               then max[0, vel(?a) + SCALE-FACTOR * max[min[set-acc(?a), MAX-ACC(?a)], MIN-ACC(?a)]]
+               else max[0, vel(?a) + Normal(0.0, RANDOM-WALK-COEFF)];
+
+    // angle changes
+    phi'(?a) = if (CONTROLLABLE(?a))
+               then phi(?a) + SCALE-FACTOR * max[min[set-phi(?a), MAX-DELTA-PHI(?a)], MIN-DELTA-PHI(?a)]
+               else phi(?a) + Normal(0.0, RANDOM-WALK-COEFF);
+    theta'(?a) = if (CONTROLLABLE(?a))
+                 then theta(?a) + SCALE-FACTOR * max[min[set-theta(?a), MAX-DELTA-THETA(?a)], MIN-DELTA-THETA(?a)]
+                 else theta(?a) + Normal(0.0, RANDOM-WALK-COEFF);
+    // yaw: rotate the (cos-psi, sin-psi) vector by the yaw change
+    turn(?a) = if (CONTROLLABLE(?a))
+               then SCALE-FACTOR * (tan[phi(?a)] / (vel(?a)+VEL-REG)) * GRAVITY
+               else Normal(0.0, RANDOM-WALK-COEFF);
+    cos-psi'(?a) = cos-psi(?a) * cos[turn(?a)] - sin-psi(?a) * sin[turn(?a)];
+    sin-psi'(?a) = sin-psi(?a) * cos[turn(?a)] + cos-psi(?a) * sin[turn(?a)];
+
+};
+
+reward = -sum_{?a : aircraft} [CONTROLLABLE(?a) * [sqrt[pow[(pos-x(?a) - GOAL-X(?a)),2] +
+                                   pow[(pos-y(?a) - GOAL-Y(?a)),2] +
+                                   pow[(pos-z(?a) - GOAL-Z(?a)),2]]] ];
+
+
+state-invariants {
+    // boundaries of the aircraft locations
+    forall_{?a : aircraft}[ pos-x(?a) <= MAX-X ];
+    forall_{?a : aircraft}[ pos-x(?a) >= MIN-X ];
+    forall_{?a : aircraft}[ pos-y(?a) <= MAX-Y ];
+    forall_{?a : aircraft}[ pos-y(?a) >= MIN-Y ];
+    forall_{?a : aircraft}[ pos-z(?a) <= MAX-Z ];
+    forall_{?a : aircraft}[ pos-z(?a) >= MIN-Z ];
+	
+	// physics are plausible
+	GRAVITY >= 0 ^ SCALE-FACTOR >= 0 ^ RANDOM-WALK-COEFF >= 0 ^ VEL-REG >= 0;
+	
+	// boundaries are well defined
+	MAX-X >= MIN-X ^ MAX-Y >= MIN-Y ^ MAX-Z >= MIN-Z;
+	forall_{?a : aircraft} [MAX-ACC(?a) >= MIN-ACC(?a) ^ MAX-DELTA-PHI(?a) >= MIN-DELTA-PHI(?a) ^ MAX-DELTA-THETA(?a) >= MIN-DELTA-THETA(?a)];
+};
+
+action-preconditions {
+    // boundaries for set acc
+    forall_{?a : aircraft}[ set-acc(?a) <= MAX-ACC(?a)];
+    forall_{?a : aircraft}[ set-acc(?a) >= MIN-ACC(?a)];
+    forall_{?a : aircraft}[ set-phi(?a) <= MAX-DELTA-PHI(?a)];
+    forall_{?a : aircraft}[ set-phi(?a) >= MIN-DELTA-PHI(?a)];
+    forall_{?a : aircraft}[ set-theta(?a) <= MAX-DELTA-THETA(?a)];
+    forall_{?a : aircraft}[ set-theta(?a) >= MIN-DELTA-THETA(?a)];
+};
+
+}
